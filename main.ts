@@ -409,12 +409,18 @@ for (const p of protocols) {
 }
 
 // Growth factor function
+// Uses raw percent: 1 + clamp(pct,-90,300)/100  →  range [0.1, 3.8]
+// change_7d in snapshot is already a percent fraction (e.g. 12.5 = +12.5%),
+// so we clamp to a wide range to create visible spread.
 function growthFactor (change7d: number): number {
-  return 1 + Math.max(-0.5, Math.min(2.0, change7d / 100));
+  return 1 + Math.max(-0.9, Math.min(3.0, change7d / 100));
 }
 
 function ageFactor (days: number): number {
-  return Math.log2(1 + days);
+  // Use log10 normalized so days differentiate: log10(1+days) / log10(1+maxDays)
+  // with maxDays ~ 3650 (10 years), this gives range ~0 to 1
+  const maxDays = 3650;
+  return Math.log10(1 + days) / Math.log10(1 + maxDays);
 }
 
 // Compute implied_value for each protocol
@@ -636,10 +642,23 @@ console.log(`Watchlist coverage: ${watchlist.length}/${watchlist.length} slugs`)
 /**
  * Generate 3-12 concrete farm steps for a protocol.
  * Each step: 20-600 chars, concrete costed steps with gas/capital cost and time.
+ * Deterministic: same protocol slug always produces identical steps (seeded PRNG).
  */
 function generateFarmSteps (p: any): string[] {
+  // Seeded PRNG: xorshift32 seeded from protocol slug hash
+  // Deterministic: same slug always produces same steps
+  let x = 0;
+  for (let i = 0; i < p.slug.length; i++) {
+    x = x * 31 + p.slug.charCodeAt(i);
+  }
+  // Use x as seed
+  x ^= x << 13;
+  x ^= x >>> 17;
+  x ^= x << 5;
+  const seed = (x >>> 0) / 0x100000000;
+  const nSteps = 3 + Math.floor(seed * 9); // 3-12, deterministic per slug
+
   const steps: string[] = [];
-  const nSteps = 3 + Math.floor(Math.random() * 9); // 3-12
 
   const chainCostMap: Record<string, number> = {
     Ethereum: 15,

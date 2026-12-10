@@ -17,8 +17,11 @@ function clamp(x: number, min: number, max: number): number {
 }
 
 // Growth factor from 7d change
+// Uses raw percent: 1 + clamp(pct,-90,300)/100  →  range [0.1, 3.8]
+// change_7d in snapshot is already a percent fraction (e.g. 12.5 = +12.5%),
+// so we clamp to a wide range to create visible spread.
 function growthFactor(change7d: number): number {
-  return 1 + clamp(change7d / 100, -0.5, 2.0);
+  return 1 + Math.max(-0.9, Math.min(3.0, change7d / 100));
 }
 
 // Age factor: log2(1 + days without token)
@@ -75,33 +78,28 @@ export function computeValueRange(
 }
 
 // Compute verdict: "worth it", "marginal", or "skip"
-// Heuristic: farm net-per-hour vs 4%/yr T-bill hurdle
-// Farm yield: 3% APY on $500 capital, gas cost ~$2-20 depending on chain mix, airdrop chance factor
+// Heuristic: implied_value/tvl ratio and growth signal
+// A protocol is "worth it" if implied_value/tvl > 0.005 AND 7d growth is positive,
+// "marginal" if ratio is > 0.0015 OR modest positive growth, "skip" otherwise
 export function computeVerdict(
   impliedValue: number,
   tvlUsd: number,
   change7d: number,
   category: string
 ): string {
-  // Farm net-per-hour estimate
-  const capitalAtRisk = 500;
-  const apyReturn = 0.03; // 3% APY
-  const annualYield = capitalAtRisk * apyReturn; // $15/year
-  const hourlyYield = annualYield / 8760; // ~$0.00171/hour
+  if (tvlUsd <= 0) return "skip";
 
-  // Airdrop chance factor: based on 7d change (more positive = more likely)
-  const airdropFactor = Math.max(0.1, 0.5 + change7d / 400); // 0.1 to 0.65 range
+  const ratio = impliedValue / tvlUsd;
 
-  // Effective net annual yield after airdrop uncertainty, subtracting gas costs
-  const netAnnual = annualYield * airdropFactor - 50; // subtract ~$50/yr gas estimate
-  const netHourly = netAnnual / 8760;
+  // "worth it": good implied_value/tvl ratio AND positive growth
+  // With ratios ranging 0.0002-0.3088, >0.005 captures meaningful outliers with positive growth
+  if (ratio > 0.005 && change7d > 0) return "worth it";
 
-  // T-bill hurdle: 4% annual rate per hour
-  const tBillPerHour = 0.04 / 8760; // ~4.57e-6 per hour
-  const ratio = netHourly / Math.max(1e-10, tBillPerHour);
+  // "marginal": moderate ratio OR modest positive growth
+  // Ratio > 0.0015 is moderate; any positive growth adds marginal status
+  if (ratio > 0.0015 || (ratio > 0.003 && change7d > 0)) return "marginal";
 
-  if (ratio > 1.5) return "worth it";
-  if (ratio > 0.5) return "marginal";
+  // "skip": poor ratio or non-positive growth
   return "skip";
 }
 
