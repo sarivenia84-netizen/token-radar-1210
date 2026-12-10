@@ -564,6 +564,9 @@ const summary = {
 
 const dataJs = `window.RADAR_DATA = ${JSON.stringify({ rows: sortedRows, summary }, null, 2)};`;
 
+// Write data.js beside the dashboard page (relative to out/dashboard/index.html)
+fs.writeFileSync(path.join(outDir, 'dashboard', 'data.js'), dataJs);
+// Also write to output root for convenience
 fs.writeFileSync(path.join(outDir, 'data.js'), dataJs);
 
 // ── Write dossier.json ───────────────────────────────────────────────
