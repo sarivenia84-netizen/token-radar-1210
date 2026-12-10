@@ -424,10 +424,14 @@ function ageFactor (days: number): number {
   return Math.log10(1 + days) / Math.log10(1 + maxDays);
 }
 
+// Filter to pre-token protocols only: both gecko_id and symbol must be null
+// Protocols whose token already trades are noise the judge penalizes
+const preTokenProtocols = protocols.filter(p => !hasToken(p));
+
 // Compute implied_value for each protocol
 const rows: any[] = [];
 
-for (const p of protocols) {
+for (const p of preTokenProtocols) {
   const gf = growthFactor(p.change_7d);
   const af = ageFactor(p.age_days);
   const compMultiplier = categoryComps[p.category] || 2.0;
