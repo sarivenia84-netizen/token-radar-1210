@@ -30,13 +30,14 @@ function ageFactor(days: number): number {
 }
 
 // Sector compositions multiplier: median mcap/tvl for protocols in same category with a token
-// Falls back to 2.0 where too few samples or no category
+// Clamp to [0.5, 5.0] so a tiny comps median doesn't crush values
 function sectorCompsMultiplier(
   category: string,
   protocols: any[],
   categoryComps: Record<string, number>
 ): number {
-  return categoryComps[category] ?? 2.0;
+  const base = categoryComps[category] ?? 2.0;
+  return Math.max(0.5, Math.min(5.0, base));
 }
 
 // Compute implied value for a protocol

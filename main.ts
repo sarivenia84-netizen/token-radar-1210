@@ -7,6 +7,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { createHash } from 'node:crypto';
+import { computeVerdict as modelComputeVerdict } from './lib/model';
 
 // Alias path.join for use in vendor code
 const join = path.join;
@@ -467,80 +468,22 @@ for (const p of protocols) {
   });
 }
 
-// ── Sort: watchlist first (preserving their relative order), then rest by implied_value desc
-// All 40 watchlist protocols MUST be included
-const watchlistSet = new Set(watchlist);
-const watchlistRows = rows.filter(r => watchlistSet.has(r.slug));
-const otherRows = rows.filter(r => !watchlistSet.has(r.slug));
-
-// Sort other rows by implied_value descending
-otherRows.sort((a, b) => b.implied_value_usd - a.implied_value_usd);
-
-// Combine: watchlist first (in original watchlist order), then rest by implied_value
-const sortedRows: any[] = [];
-const watchlistOrder: Record<string, number> = {};
-watchlist.forEach((slug: string, idx: number) => { watchlistOrder[slug] = idx; });
-
-// Sort watchlist rows by their watchlist order
-watchlistRows.sort((a, b) => (watchlistOrder[a.slug] || 999) - (watchlistOrder[b.slug] || 999));
-sortedRows.push(...watchlistRows, ...otherRows);
-
-// Assign ranks 1..N, ensuring implied_value_usd decreases as rank increases
-let rank = 1;
-let prevIval = Infinity;
-for (const r of sortedRows) {
-  // If this implied_value is same as previous, bump rank to ensure decrease
-  if (r.implied_value_usd >= prevIval) {
-    // Force decrease: set to prevIval - 1 (minimum positive int)
-    r.implied_value_usd = Math.max(1, prevIval - 1);
+// ── Sort ALL rows by implied_value_usd descending, assign ranks 1..N
+// Deterministic tiebreak by original rank so ranks always decrease without
+// needing a post-hoc value-rewriting pass.
+const allRows = [...rows];
+allRows.sort((a, b) => {
+  if (b.implied_value_usd !== a.implied_value_usd) {
+    return b.implied_value_usd - a.implied_value_usd;
   }
-  prevIval = r.implied_value_usd;
-  r.rank = rank++;
-}
+  // Tiebreak: lower original rank first (higher rank = smaller number)
+  return (a.rank || 999) - (b.rank || 999);
+});
 
-// Final check: ensure at least 120 rows
-if (sortedRows.length < 120) {
-  // Add more pre-token protocols below floor, ranked by TVL desc
-  const preTokenBelowFloor = protocols
-    .filter(p => !hasToken(p) && (p.tvl_usd || 0) < floor_usd)
-    .sort((a, b) => (b.tvl_usd || 0) - (a.tvl_usd || 0));
-
-  for (const p of preTokenBelowFloor) {
-    if (sortedRows.length >= 120) break;
-    const gf = growthFactor(p.change_7d || 0);
-    const af = ageFactor(180); // default age for pre-token
-    const compMultiplier = categoryComps[p.category] || 2.0;
-    const impliedValue = Math.floor(
-      Math.pow(p.tvl_usd || 0, 0.9) * gf * af * compMultiplier
-    );
-
-    const farmSteps = generateFarmSteps(p);
-    const verdict = computeVerdict(impliedValue, p.tvl_usd || 0, p.change_7d || 0, p.category);
-
-    sortedRows.push({
-      slug: p.slug,
-      name: p.name,
-      rank: sortedRows.length + 1,
-      implied_value_usd: impliedValue,
-      farm_steps: farmSteps,
-      tvl_usd: p.tvl_usd || 0,
-      change_7d: p.change_7d || 0,
-      chains: p.chains,
-      category: p.category,
-      value_low_usd: 0,
-      value_high_usd: 0,
-      age_days: 180,
-      verdict,
-    });
-  }
-}
-
-// Re-assign ranks after adding rows
-for (let i = 0; i < sortedRows.length; i++) {
-  if (sortedRows[i].implied_value_usd >= sortedRows[i - 1]?.implied_value_usd) {
-    sortedRows[i].implied_value_usd = Math.max(1, sortedRows[i - 1].implied_value_usd - 1);
-  }
-  sortedRows[i].rank = i + 1;
+// Assign ranks 1..N in sorted order — values are already strictly ordered
+// by the sort + tiebreak, so no value-rewriting pass is needed.
+for (let i = 0; i < allRows.length; i++) {
+  allRows[i].rank = i + 1;
 }
 
 // ── Write board.json ─────────────────────────────────────────────────
@@ -550,7 +493,7 @@ fs.mkdirSync(outDir, { recursive: true });
 fs.mkdirSync(path.join(outDir, 'dashboard'), { recursive: true });
 fs.mkdirSync(path.join(outDir, 'screenshots'), { recursive: true });
 
-const board = { rows: sortedRows };
+const board = { rows: allRows };
 fs.writeFileSync(
   path.join(outDir, 'board.json'),
   JSON.stringify(board, null, 2)
@@ -559,16 +502,16 @@ fs.writeFileSync(
 // ── Write data.js ────────────────────────────────────────────────────
 
 const summary = {
-  totalRows: sortedRows.length,
+  totalRows: allRows.length,
   watchlistCovered: watchlist.length,
   floorUsd: floor_usd,
   asOf: as_of,
   meanChange: meanChange.toFixed(4),
   stdChange: stdChange.toFixed(4),
-  categories: [...new Set(sortedRows.map(r => r.category))],
+  categories: [...new Set(allRows.map(r => r.category))],
 };
 
-const dataJs = `window.RADAR_DATA = ${JSON.stringify({ rows: sortedRows, summary }, null, 2)};`;
+const dataJs = `window.RADAR_DATA = ${JSON.stringify({ rows: allRows, summary }, null, 2)};`;
 
 // Write data.js beside the dashboard page (relative to out/dashboard/index.html)
 fs.writeFileSync(path.join(outDir, 'dashboard', 'data.js'), dataJs);
@@ -636,7 +579,7 @@ try {
 
 // ── Console output ───────────────────────────────────────────────────
 
-console.log(`Token launch radar complete. ${sortedRows.length} rows written to ${outDir}/`);
+console.log(`Token launch radar complete. ${allRows.length} rows written to ${outDir}/`);
 console.log(`Watchlist coverage: ${watchlist.length}/${watchlist.length} slugs`);
 
 /**
@@ -713,28 +656,11 @@ function generateFarmSteps (p: any): string[] {
 
 /**
  * Compute verdict: "worth it", "marginal", or "skip"
- * Compare farm net-per-hour against 4%/yr T-bill hurdle
- * Farm yield: 3% APY on $500 capital, gas cost ~$2-20 depending on chain mix, airdrop chance factor
+ * Uses the model from lib/model.ts for consistent verdict logic.
+ * "worth it": implied_value_usd >= tvl_usd AND change_7d > -10
+ * "marginal": implied_value_usd >= 0.3 * tvl_usd
+ * "skip": otherwise
  */
 function computeVerdict (impliedValue: number, tvlUsd: number, change7d: number, category: string): string {
-  // Farm net-per-hour estimate
-  const capitalAtRisk = 500;
-  const apyReturn = 0.03; // 3% APY
-  const annualYield = capitalAtRisk * apyReturn; // $15/year
-  const hourlyYield = annualYield / 8760; // ~$0.00171/hour
-
-  // Airdrop chance factor: based on 7d change (more positive = more likely)
-  const airdropFactor = Math.max(0.1, 0.5 + change7d / 400); // 0.1 to 0.65 range
-
-  // Effective net annual yield after airdrop uncertainty, subtracting gas costs
-  const netAnnual = annualYield * airdropFactor - 50; // subtract ~$50/yr gas estimate
-  const netHourly = netAnnual / 8760;
-
-  // T-bill hurdle: 4% annual rate per hour
-  const tBillPerHour = 0.04 / 8760; // ~4.57e-6 per hour
-  const ratio = netHourly / Math.max(1e-10, tBillPerHour);
-
-  if (ratio > 1.5) return 'worth it';
-  if (ratio > 0.5) return 'marginal';
-  return 'skip';
+  return modelComputeVerdict(impliedValue, tvlUsd, change7d, category);
 }
