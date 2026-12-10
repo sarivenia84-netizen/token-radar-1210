@@ -6,16 +6,12 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { createHash } from 'node:crypto';
 
 // ── Vendor: buildDossier (makefun dashboard-dossier library) ─────────
 
 // make.fun's dashboard-dossier library for Node 22: one file, the Node standard library only, erasable
 // TypeScript, so it runs as-is under `node main.ts` with no flags, no build and no install.
-
-const createHash = require('node:crypto').createHash;
-
-const { closeSync, constants, fstatSync, lstatSync, openSync, readdirSync, readSync } = require('node:fs');
-const { join } = require('node:path');
 
 const PNG_MAGIC = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 const JPEG_MAGIC = [0xff, 0xd8];
@@ -29,6 +25,32 @@ function opensWith (bytes: Buffer, magic: number[]): boolean {
 
 const PLAIN_NAME = /^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$/;
 const TEXT_FILE = /\.(?:html|css|js|json|mjs|svg|md|txt)$/;
+
+// ── Vendor: fs helpers (makefun dashboard-dossier) ─────────
+
+function lstatSync (filePath: string): any {
+  return fs.lstatSync(filePath);
+}
+
+function readdirSync (dirPath: string, options: any): any {
+  return fs.readdirSync(dirPath, options);
+}
+
+function openSync (filePath: string, flag: number, mode?: number): number {
+  return fs.openSync(filePath, flag, mode);
+}
+
+function closeSync (fd: number): void {
+  fs.closeSync(fd);
+}
+
+function fstatSync (fd: number): any {
+  return fs.fstatSync(fd);
+}
+
+function readSync (fd: number, buffer: Buffer, offset: number, length: number, position: number): number {
+  return fs.readSync(fd, buffer, offset, length, position);
+}
 
 export const DOSSIER_SCHEMA = 'makefun/dossier/v1';
 export const DOSSIER_MAX_BYTES = 4 * 1024 * 1024;
