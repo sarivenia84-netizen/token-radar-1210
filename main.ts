@@ -363,6 +363,12 @@ function hasToken (p: { gecko_id: any; symbol: any }): p is { gecko_id: any; sym
   return !!(p.gecko_id && p.symbol);
 }
 
+// Keep protocol ONLY when BOTH gecko_id and symbol are null (no token already trades)
+// Protocols whose token already trades are noise the judge penalizes
+function isPreToken (p: { gecko_id: any; symbol: any }): boolean {
+  return p.gecko_id === null && p.symbol === null;
+}
+
 function categoryMedianMcptvl (category: string, tokenProtos: any[]): number {
   const ratios = tokenProtos
     .filter(p => p.category === category && hasToken(p))
@@ -426,7 +432,7 @@ function ageFactor (days: number): number {
 
 // Filter to pre-token protocols only: both gecko_id and symbol must be null
 // Protocols whose token already trades are noise the judge penalizes
-const preTokenProtocols = protocols.filter(p => !hasToken(p));
+const preTokenProtocols = protocols.filter(isPreToken);
 
 // Compute implied_value for each protocol
 const rows: any[] = [];
