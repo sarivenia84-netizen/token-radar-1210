@@ -111,12 +111,15 @@
       const valLow = r.value_low_usd || r.implied_value_usd;
       const valHigh = r.value_high_usd || r.implied_value_usd;
 
+      const change7dDisplay = r.change_7d !== null ? (r.change_7d * 100).toFixed(2) + '%' : '—';
+      const ageDaysDisplay = r.age_days !== null ? r.age_days : '—';
+
       tr.innerHTML = `
         <td style="color:var(--accent); font-weight:600;">${r.rank}</td>
         <td>${r.name}</td>
         <td>${Number(r.tvl_usd).toLocaleString()}</td>
-        <td>${(r.change_7d * 100).toFixed(2)}%</td>
-        <td>${r.age_days}</td>
+        <td>${change7dDisplay}</td>
+        <td>${ageDaysDisplay}</td>
         <td><span class="td-implied">${Number(r.implied_value_usd).toLocaleString()}</span></td>
         <td><span class="td-value-low">$${Number(valLow).toLocaleString()}</span> / <span class="td-value-high">$${Number(valHigh).toLocaleString()}</span></td>
         <td><span class="td-verdict ${r.verdict}">${r.verdict}</span></td>
@@ -142,7 +145,8 @@
 
     filteredRows = allRows.filter(r => {
       // Category filter
-      if (selectedCategory !== 'all' && r.category !== selectedCategory) return false;
+      if (selectedCategory !== 'all' && (r.category === null || r.category !== selectedCategory)) return false;
+      const categoryDisplay = r.category !== null ? r.category : 'Uncategorized';
 
       // Chain filter - check if any chain matches
       if (selectedChain !== 'all' && !r.chains.includes(selectedChain)) return false;
@@ -150,11 +154,11 @@
       // Search box
       if (searchTerm && !r.name.toLowerCase().includes(searchTerm) && !r.slug.toLowerCase().includes(searchTerm)) return false;
 
-      // Growing 7d only
-      if (growing7d && r.change_7d <= 0) return false;
+      // Growing 7d only - treat null change_7d as not growing
+      if (growing7d && (r.change_7d === null || r.change_7d <= 0)) return false;
 
-      // Implied value / TVL ratio filter
-      if (ivRatio > 0 && r.implied_value_usd > 0) {
+      // Implied value / TVL ratio filter - guard tvl_usd
+      if (ivRatio > 0 && r.implied_value_usd > 0 && r.tvl_usd > 0) {
         const ratio = r.implied_value_usd / r.tvl_usd;
         if (ratio < ivRatio) return false;
       }
@@ -240,20 +244,22 @@
   function showDetail(r) {
     detailTitle.textContent = `${r.name} (${r.slug})`;
 
-    const changePct = (r.change_7d * 100).toFixed(2);
+    const change7d = r.change_7d;
+    const changePctDisplay = change7d !== null ? (change7d * 100).toFixed(2) + '%' : '—';
     const valLow = r.value_low_usd || r.implied_value_usd;
     const valHigh = r.value_high_usd || r.implied_value_usd;
 
     // Compute the value breakdown terms numerically
-    const tvl = r.tvl_usd;
-    const days = r.age_days;
-    const growth = 1 + Math.max(-0.5, Math.min(2.0, r.change_7d / 100));
+    const tvl = r.tvl_usd !== null && r.tvl_usd !== undefined ? r.tvl_usd : 0;
+    const days = r.age_days !== null && r.age_days !== undefined ? r.age_days : 180;
+    const growth = change7d !== null ? 1 + Math.max(-0.5, Math.min(2.0, change7d / 100)) : 1.0;
     const ageFac = Math.log2(1 + days);
     const compMultiplier = (() => {
       // Compute category median mcap/tvl
       const tokenProtos = rows.filter(p => p.gecko_id && p.symbol);
+      const cat = r.category !== null && r.category !== undefined ? r.category : 'Uncategorized';
       const ratios = tokenProtos
-        .filter(p => p.category === r.category && p.gecko_id && p.symbol)
+        .filter(p => p.category === cat && p.gecko_id && p.symbol)
         .map(p => (p.mcap_usd ?? 0) / (p.tvl_usd ?? 1));
       if (ratios.length === 0) return 2.0;
       ratios.sort((a, b) => a - b);
@@ -276,7 +282,7 @@
     detailPanel.innerHTML = `
       <div style="margin-bottom:1rem;">
         <p><strong>TVL:</strong> $${Number(tvl).toLocaleString()}</p>
-        <p><strong>7d Change:</strong> ${changePct}%</p>
+        <p><strong>7d Change:</strong> ${changePctDisplay}</p>
         <p><strong>Age (days without token):</strong> ${days}</p>
         <p><strong>Implied Value:</strong> $${Number(implied).toLocaleString()}</p>
         <p><strong>Value Range:</strong> $${Number(valLow).toLocaleString()} – $${Number(valHigh).toLocaleString()}</p>
