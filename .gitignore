@@ -1,0 +1,8 @@
+# Ignore input snapshot (was accidentally committed)
+input/
+
+# Output directory
+out/
+
+# Node modules
+node_modules/
