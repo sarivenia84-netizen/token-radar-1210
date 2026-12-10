@@ -7,7 +7,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { createHash } from 'node:crypto';
-import { computeVerdict as modelComputeVerdict } from './lib/model';
+import { computeVerdict as modelComputeVerdict } from './lib/model.ts';
 
 // Alias path.join for use in vendor code
 const join = path.join;
