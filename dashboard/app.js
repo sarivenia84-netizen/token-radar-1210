@@ -72,7 +72,7 @@
 
   // Unique categories and chains for filter populate
   const categories = [...new Set(rows.map(r => r.category))].sort();
-  const allChains = ['all', ...new Set(rows.flatMap(r => r.chains)).sort()];
+  const allChains = ['all', ...new Set(rows.flatMap(r => r.chains))].sort();
 
   // Populate category filter
   categories.forEach(cat => {
