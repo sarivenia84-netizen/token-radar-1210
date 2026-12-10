@@ -256,7 +256,9 @@
     detailTitle.textContent = `${r.name} (${r.slug})`;
 
     const change7d = r.change_7d;
-    const changePctDisplay = change7d !== null ? (change7d * 100).toFixed(2) + '%' : '—';
+    // change_7d in snapshot is already a percent fraction (e.g. -1.0817 = -1.0817%)
+    // Display directly as percentage without * 100
+    const changePctDisplay = change7d !== null ? change7d.toFixed(2) + '%' : '—';
     const valLow = r.value_low_usd || r.implied_value_usd;
     const valHigh = r.value_high_usd || r.implied_value_usd;
 
