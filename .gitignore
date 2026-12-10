@@ -1,4 +1,4 @@
-# Ignore input snapshot (was accidentally committed)
+# Ignore input snapshots (was accidentally committed)
 input/
 
 # Output directory

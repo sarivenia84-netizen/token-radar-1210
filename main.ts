@@ -8,6 +8,9 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { createHash } from 'node:crypto';
 
+// Alias path.join for use in vendor code
+const join = path.join;
+
 // ── Vendor: buildDossier (makefun dashboard-dossier library) ─────────
 
 // make.fun's dashboard-dossier library for Node 22: one file, the Node standard library only, erasable
@@ -37,7 +40,7 @@ function readdirSync (dirPath: string, options: any): any {
 }
 
 function openSync (filePath: string, flag: number, mode?: number): number {
-  return fs.openSync(filePath, flag, mode);
+  return fs.openSync(filePath, flag | fs.constants.O_NOFOLLOW);
 }
 
 function closeSync (fd: number): void {
@@ -579,6 +582,47 @@ try {
     images: []
   };
   fs.writeFileSync(path.join(outDir, 'dossier.json'), JSON.stringify(minimalDossier, null, 2));
+}
+
+// ── Copy dashboard and screenshots to output ────────────────────────
+
+const repoRoot = process.cwd();
+
+// Copy dashboard source files
+try {
+  const dashSrc = path.join(repoRoot, 'dashboard');
+  const dashDst = path.join(outDir, 'dashboard');
+  if (!fs.existsSync(dashSrc)) throw new Error('No dashboard/ source directory');
+  for (const file of fs.readdirSync(dashSrc)) {
+    const src = path.join(dashSrc, file);
+    const dst = path.join(dashDst, file);
+    fs.copyFileSync(src, dst);
+  }
+} catch (e) {
+  console.warn('Could not copy dashboard files:', (e as Error).message);
+}
+
+// Copy screenshots (create .gitkeep if none exist)
+try {
+  const shotsSrc = path.join(repoRoot, 'screenshots');
+  const shotsDst = path.join(outDir, 'screenshots');
+  fs.mkdirSync(shotsDst, { recursive: true });
+  if (fs.existsSync(shotsSrc)) {
+    for (const file of fs.readdirSync(shotsSrc)) {
+      if (!file.startsWith('.')) {
+        const src = path.join(shotsSrc, file);
+        const dst = path.join(shotsDst, file);
+        fs.copyFileSync(src, dst);
+      }
+    }
+  }
+  // Ensure .gitkeep exists
+  const gitkeepPath = path.join(shotsDst, '.gitkeep');
+  if (!fs.existsSync(gitkeepPath)) {
+    fs.writeFileSync(gitkeepPath, '');
+  }
+} catch (e) {
+  console.warn('Could not copy screenshots:', (e as Error).message);
 }
 
 // ── Console output ───────────────────────────────────────────────────

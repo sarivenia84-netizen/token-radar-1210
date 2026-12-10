@@ -34,6 +34,42 @@
   let allRows = [...rows];
   let filteredRows = [...rows];
 
+  // Deep-linkable hash state
+  // On load, read location.hash and apply filters/detail view
+  function applyHashState() {
+    const hash = location.hash || '';
+    // Remove any existing hash first to avoid double-applying
+    location.hash = '';
+
+    if (hash.startsWith('#detail/')) {
+      const slug = hash.slice(8); // strip #detail/
+      const row = rows.find(r => r.slug === slug);
+      if (row) {
+        showDetail(row);
+        // Also apply growing filter if it was previously set
+        // (we'll handle the growing filter separately after this)
+      }
+    } else if (hash === '#filter/growing') {
+      // Apply growing 7d only filter
+      growing7dToggle.checked = true;
+      applyFilters();
+    }
+    // If hash is empty or unknown, just do initial render below
+  }
+
+  // Deep-linkable hash update functions
+  function updateHashForDetail(row) {
+    location.hash = `#detail/${row.slug}`;
+  }
+
+  function updateHashForGrowingFilter(checked) {
+    if (checked) {
+      location.hash = '#filter/growing';
+    } else {
+      location.hash = '';
+    }
+  }
+
   // Unique categories and chains for filter populate
   const categories = [...new Set(rows.map(r => r.category))].sort();
   const allChains = ['all', ...new Set(rows.flatMap(r => r.chains)).sort()];
@@ -87,7 +123,10 @@
       `;
 
       // Click to detail
-      tr.addEventListener('click', () => showDetail(r));
+      tr.addEventListener('click', () => {
+      showDetail(r);
+      updateHashForDetail(r);
+    });
       boardTable.appendChild(tr);
     });
   }
@@ -291,7 +330,10 @@
   categoryFilter.addEventListener('change', applyFilters);
   chainFilter.addEventListener('change', applyFilters);
   ivRatioSlider.addEventListener('input', applyFilters);
-  growing7dToggle.addEventListener('change', applyFilters);
+  growing7dToggle.addEventListener('change', () => {
+      applyFilters();
+      updateHashForGrowingFilter(growing7dToggle.checked);
+    });
   searchBox.addEventListener('input', applyFilters);
 
   // Initial render
