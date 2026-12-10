@@ -78,9 +78,9 @@ function readCapped (filePath: string, cap: number, what: string): Buffer {
   if (size > cap) throw new Error(`buildDossier: ${what} is ${size} bytes, over the ${cap} a dossier reads`);
   let fd: number;
   try {
-    fd = openSync(filePath, constants.O_RDONLY | constants.O_NOFOLLOW);
-  } catch {
-    throw new Error(`buildDossier: ${what} is not a regular file`);
+    fd = openSync(filePath, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
+  } catch (e2: any) {
+    throw new Error(`buildDossier: ${what} is not a regular file [${e2 && e2.code}]`);
   }
   try {
     const now = fstatSync(fd).size;
@@ -92,7 +92,7 @@ function readCapped (filePath: string, cap: number, what: string): Buffer {
       if (n === 0) break;
       at += n;
     }
-    return buf.buffer.slice(buf.byteOffset, buf.byteOffset + at);
+    return buf.subarray(0, at);
   } finally {
     closeSync(fd);
   }
@@ -588,6 +588,16 @@ try {
 }
 
 // ── Console output ───────────────────────────────────────────────────
+
+// Rebuild the dossier once dashboard/ and screenshots/ are in place: the first
+// attempt runs before the copy, so it sees an empty screenshots dir.
+try {
+  const finalDossier = buildDossier(outDir, { text_max_bytes: 65536 });
+  fs.writeFileSync(path.join(outDir, 'dossier.json'), JSON.stringify(JSON.parse(finalDossier.toString('utf8')), null, 2));
+  console.log('Dossier rebuilt after copy.');
+} catch (e) {
+  console.warn('Dossier rebuild failed:', (e as Error).stack);
+}
 
 console.log(`Token launch radar complete. ${allRows.length} rows written to ${outDir}/`);
 console.log(`Watchlist coverage: ${watchlist.length}/${watchlist.length} slugs`);
