@@ -353,7 +353,10 @@
     });
   searchBox.addEventListener('input', applyFilters);
 
-  // Initial render
+  // Apply deep-linkable hash state first (reads #detail/<slug> or #filter/growing)
+  applyHashState();
+
+  // Initial render (after hash state is applied; detail panel stays open if #detail/ was set)
   renderTable(filteredRows);
   renderAboutFooter();
   updateLedger();

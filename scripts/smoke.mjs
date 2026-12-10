@@ -33,6 +33,7 @@ const domWindow = {
 };
 
 const domGlobal = globalThis;
+domGlobal.location = domWindow.location;
 domGlobal.window = domWindow;
 domGlobal.document = {
   getElementById: domWindow.getElementById,
